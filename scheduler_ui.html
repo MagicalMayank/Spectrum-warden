@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>5G Resource Allocator — Scheduler Benchmark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --white:#ffffff;
+  --off:#f7f8fa;
+  --off2:#eef0f4;
+  --border:#dde1e8;
+  --border2:#c8cdd8;
+  --navy:#0a1628;
+  --navy2:#132140;
+  --navy3:#1e3a6e;
+  --blue:#1a56db;
+  --blue-light:#e8f0fe;
+  --blue-mid:#3b72f0;
+  --teal:#0891b2;
+  --teal-light:#e0f7fa;
+  --green:#059669;
+  --green-light:#ecfdf5;
+  --amber:#b45309;
+  --amber-light:#fffbeb;
+  --red:#dc2626;
+  --red-light:#fef2f2;
+  --text:#0d1117;
+  --text2:#374151;
+  --text3:#6b7280;
+  --text4:#9ca3af;
+  --mono:'IBM Plex Mono',monospace;
+  --sans:'IBM Plex Sans',sans-serif;
+  --r:6px;
+  --r2:10px;
+  --shadow:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.06);
+  --shadow2:0 4px 12px rgba(0,0,0,.1);
+}
+
+html,body{height:100%;background:var(--off);color:var(--text);font-family:var(--sans)}
+
+/* ── TOPBAR ── */
+.topbar{
+  background:var(--navy);color:var(--white);
+  display:flex;align-items:center;gap:0;
+  height:52px;padding:0;position:sticky;top:0;z-index:100;
+  box-shadow:0 2px 8px rgba(0,0,0,.25);
+}
+.tb-brand{
+  padding:0 24px;height:100%;display:flex;align-items:center;gap:12px;
+  border-right:1px solid rgba(255,255,255,.1);min-width:260px;
+}
+.tb-icon{
+  width:30px;height:30px;background:var(--blue-mid);border-radius:6px;
+  display:flex;align-items:center;justify-content:center;font-size:14px;
+}
+.tb-title{font-family:var(--sans);font-weight:600;font-size:15px;letter-spacing:-.2px}
+.tb-sub{font-size:10px;opacity:.5;letter-spacing:.08em;margin-top:1px;text-transform:uppercase}
+.tb-nav{display:flex;height:100%;margin-left:4px}
+.tb-navitem{
+  display:flex;align-items:center;padding:0 18px;font-size:12px;
+  opacity:.5;cursor:pointer;letter-spacing:.03em;border-bottom:2px solid transparent;
+  transition:.15s;
+}
+.tb-navitem:hover{opacity:.8}
+.tb-navitem.active{opacity:1;border-bottom-color:var(--blue-mid);color:#fff}
+.tb-right{margin-left:auto;padding:0 20px;display:flex;align-items:center;gap:10px}
+.status-chip{
+  display:flex;align-items:center;gap:6px;
+  font-size:11px;font-family:var(--mono);
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+  border-radius:3px;padding:4px 10px;letter-spacing:.04em;
+}
+.sdot{width:6px;height:6px;border-radius:50%}
+.sdot.idle{background:#4b5563}
+.sdot.run{background:#fbbf24;animation:pulse2 .7s infinite}
+.sdot.done{background:#34d399}
+@keyframes pulse2{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ── LAYOUT ── */
+.layout{display:grid;grid-template-columns:268px 1fr;min-height:calc(100vh - 52px)}
+
+/* ── SIDEBAR ── */
+.sidebar{
+  background:var(--white);border-right:1px solid var(--border);
+  padding:20px 16px;display:flex;flex-direction:column;gap:18px;
+  overflow-y:auto;
+}
+.s-section{}
+.s-label{
+  font-size:10px;font-weight:600;letter-spacing:.12em;color:var(--text3);
+  text-transform:uppercase;margin-bottom:10px;
+  display:flex;align-items:center;gap:8px;
+}
+.s-label::after{content:'';flex:1;height:1px;background:var(--border)}
+
+.form-row{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+.form-label{font-size:12px;color:var(--text2);font-weight:500}
+.form-hint{font-size:11px;color:var(--text4);margin-top:2px}
+
+input[type=range]{
+  width:100%;-webkit-appearance:none;height:4px;
+  border-radius:2px;outline:none;cursor:pointer;
+  background:linear-gradient(90deg,var(--blue) var(--pct,50%),var(--border2) var(--pct,50%));
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+  background:var(--white);border:2px solid var(--blue);cursor:pointer;
+  box-shadow:0 1px 4px rgba(26,86,219,.3);
+}
+.range-readout{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.range-val{font-size:13px;font-weight:600;color:var(--blue);font-family:var(--mono)}
+.range-cap{font-size:11px;color:var(--text4)}
+
+select{
+  width:100%;padding:8px 10px;border:1px solid var(--border2);border-radius:var(--r);
+  font-family:var(--sans);font-size:13px;color:var(--text);background:var(--white);
+  outline:none;appearance:none;cursor:pointer;transition:.15s;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 10px center;padding-right:30px;
+}
+select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(26,86,219,.12)}
+
+/* scheduler checkboxes */
+.sched-list{display:flex;flex-direction:column;gap:6px}
+.sched-item{
+  display:flex;align-items:center;gap:10px;padding:8px 10px;
+  border:1px solid var(--border);border-radius:var(--r);cursor:pointer;
+  transition:.15s;background:var(--off);
+}
+.sched-item:hover{border-color:var(--border2)}
+.sched-item.on{border-color:var(--blue);background:var(--blue-light)}
+.sched-dot{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+.sched-name{font-size:12px;font-weight:500;color:var(--text)}
+.sched-tag{font-size:10px;color:var(--text4);margin-left:auto;font-family:var(--mono)}
+
+.run-btn{
+  width:100%;padding:11px 16px;background:var(--blue);color:var(--white);
+  border:none;border-radius:var(--r);font-family:var(--sans);font-size:13px;
+  font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  gap:8px;transition:.15s;letter-spacing:.01em;margin-top:auto;
+  box-shadow:0 2px 6px rgba(26,86,219,.35);
+}
+.run-btn:hover{background:var(--blue-mid);box-shadow:0 4px 10px rgba(26,86,219,.4)}
+.run-btn:active{transform:scale(.98)}
+.run-btn:disabled{background:#94a3b8;box-shadow:none;cursor:not-allowed}
+.spin{animation:spin .8s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── CONTENT ── */
+.content{display:flex;flex-direction:column;overflow:hidden}
+
+/* KPI row */
+.kpi-row{
+  display:grid;grid-template-columns:repeat(4,1fr);
+  border-bottom:1px solid var(--border);background:var(--white);
+}
+.kpi{
+  padding:14px 20px;border-right:1px solid var(--border);position:relative;
+  overflow:hidden;transition:.3s;
+}
+.kpi:last-child{border-right:none}
+.kpi-label{font-size:10px;font-weight:600;letter-spacing:.1em;color:var(--text4);text-transform:uppercase;margin-bottom:6px}
+.kpi-val{font-size:22px;font-family:var(--mono);color:var(--text);font-weight:500;letter-spacing:-.03em}
+.kpi-val.dim{color:var(--text4);font-size:16px}
+.kpi-sub{font-size:11px;color:var(--text4);margin-top:3px}
+.kpi-bar{position:absolute;bottom:0;left:0;right:0;height:3px;border-radius:0;transform:scaleX(0);transform-origin:left;transition:transform .8s .1s}
+.kpi.loaded .kpi-bar{transform:scaleX(1)}
+
+/* tabs */
+.tabs{background:var(--white);border-bottom:1px solid var(--border);padding:0 24px;display:flex;gap:2px}
+.tab{
+  padding:10px 16px;font-size:12px;font-weight:500;letter-spacing:.04em;
+  color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;transition:.15s;
+  text-transform:uppercase;
+}
+.tab:hover{color:var(--text2)}
+.tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+
+/* panels */
+.panels{flex:1;overflow-y:auto;padding:24px;background:var(--off)}
+.panel{display:none;animation:fadeUp .2s ease}
+.panel.active{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* cards */
+.card{background:var(--white);border:1px solid var(--border);border-radius:var(--r2);padding:20px;margin-bottom:16px;box-shadow:var(--shadow)}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px}
+.card-title{font-size:14px;font-weight:600;color:var(--text)}
+.card-sub{font-size:12px;color:var(--text3);margin-top:2px}
+.chart-wrap{position:relative;width:100%;height:260px}
+.chart-wrap.tall{height:300px}
+
+/* comparison table */
+.cmp-table{width:100%;border-collapse:collapse;font-size:13px}
+.cmp-table th{
+  padding:9px 14px;text-align:left;font-size:10px;font-weight:600;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--text3);
+  border-bottom:2px solid var(--border);background:var(--off);
+}
+.cmp-table td{padding:11px 14px;border-bottom:1px solid var(--border);color:var(--text2);font-family:var(--mono);font-size:12px}
+.cmp-table tr:last-child td{border-bottom:none}
+.cmp-table tr:hover td{background:var(--off)}
+.badge{display:inline-block;padding:2px 8px;border-radius:3px;font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+.badge.best{background:var(--green-light);color:var(--green)}
+.badge.good{background:var(--blue-light);color:var(--blue)}
+.badge.ok{background:var(--amber-light);color:var(--amber)}
+.badge.low{background:var(--red-light);color:var(--red)}
+
+/* legend */
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.leg{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text3)}
+.leg-box{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+.leg-line2{width:20px;height:3px;border-radius:1px}
+
+/* grid 2col */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* heatmap */
+.heatmap-wrap{overflow-x:auto}
+.heatmap-grid{display:grid;gap:3px}
+.hm-cell{
+  height:28px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+  font-size:10px;font-family:var(--mono);font-weight:500;transition:.3s;
+  cursor:default;
+}
+
+/* empty */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:280px;gap:12px}
+.empty-icon{font-size:36px;opacity:.15}
+.empty-text{font-size:12px;color:var(--text4);letter-spacing:.06em;text-transform:uppercase}
+
+/* toast */
+.toast{
+  position:fixed;bottom:20px;right:20px;z-index:999;
+  background:var(--navy);color:var(--white);border-radius:var(--r);
+  padding:10px 16px;font-size:12px;box-shadow:var(--shadow2);
+  transform:translateY(60px);opacity:0;transition:.25s;max-width:300px;
+}
+.toast.show{transform:none;opacity:1}
+
+/* insight pills */
+.insights{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.insight{
+  padding:5px 12px;border-radius:20px;font-size:11px;font-weight:500;
+  border:1px solid var(--border);color:var(--text2);background:var(--off);
+}
+.insight.highlight{background:var(--blue-light);border-color:#93b4f5;color:var(--blue)}
+
+/* user bars */
+.user-bars{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.ubar-row{display:flex;align-items:center;gap:10px;font-size:12px}
+.ubar-label{min-width:48px;color:var(--text3);font-family:var(--mono)}
+.ubar-track{flex:1;height:12px;background:var(--off2);border-radius:3px;overflow:hidden}
+.ubar-fill{height:100%;border-radius:3px;transition:width .6s ease}
+.ubar-val{min-width:52px;text-align:right;font-family:var(--mono);font-size:11px;color:var(--text3)}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="tb-brand">
+      <div class="tb-icon">⬡</div>
+      <div>
+        <div class="tb-title">5G Resource Allocator</div>
+        <div class="tb-sub">Scheduler Benchmark · MAC Layer</div>
+      </div>
+    </div>
+    <div class="tb-nav">
+      <div v-for="t in tabs" :key="t.id" class="tb-navitem"
+           :class="{active:activeTab===t.id}" @click="activeTab=t.id">
+        {{ t.label }}
+      </div>
+    </div>
+    <div class="tb-right">
+      <div class="status-chip">
+        <div class="sdot" :class="dotClass"></div>
+        {{ statusText }}
+      </div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+      <div class="s-section">
+        <div class="s-label">Simulation config</div>
+
+        <div class="form-row">
+          <div class="range-readout">
+            <span class="form-label">Users (UEs)</span>
+            <span class="range-val">{{ nUsers }}</span>
+          </div>
+          <input type="range" min="2" max="12" step="1" v-model.number="nUsers"
+                 :style="`--pct:${(nUsers-2)/10*100}%`">
+          <div class="form-hint">Simulated mobile users</div>
+        </div>
+
+        <div class="form-row">
+          <div class="range-readout">
+            <span class="form-label">Simulation TTIs</span>
+            <span class="range-val">{{ nTtis.toLocaleString() }}</span>
+          </div>
+          <input type="range" min="200" max="2000" step="100" v-model.number="nTtis"
+                 :style="`--pct:${(nTtis-200)/1800*100}%`">
+          <div class="form-hint">Transmission time intervals (1ms each)</div>
+        </div>
+
+        <div class="form-row">
+          <div class="range-readout">
+            <span class="form-label">PRBs per TTI</span>
+            <span class="range-val">{{ totalPrbs }}</span>
+          </div>
+          <input type="range" min="25" max="275" step="25" v-model.number="totalPrbs"
+                 :style="`--pct:${(totalPrbs-25)/250*100}%`">
+          <div class="form-hint">25=5MHz · 100=20MHz · 275=100MHz</div>
+        </div>
+
+        <div class="form-row">
+          <span class="form-label">Evaluation mode (seeds)</span>
+          <select v-model.number="nSeeds">
+            <option :value="10">10 seeds (mean ± 95% CI)</option>
+            <option :value="20">20 seeds (mean ± 95% CI)</option>
+            <option :value="1">1 seed (single trace)</option>
+          </select>
+          <div class="form-hint">Train first 60% · evaluate held-out 40%</div>
+        </div>
+
+        <div class="form-row">
+          <span class="form-label">Base random seed</span>
+          <select v-model.number="seed">
+            <option v-for="s in [42,7,99,123,2025]" :value="s">Seed {{ s }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="s-section">
+        <div class="s-label">Schedulers</div>
+        <div class="sched-list">
+          <div v-for="s in schedulerDefs" :key="s.key"
+               class="sched-item" :class="{on:activeScheds.includes(s.key)}"
+               @click="toggleSched(s.key)">
+            <div class="sched-dot" :style="{background:s.color}"></div>
+            <div>
+              <div class="sched-name">{{ s.name }}</div>
+            </div>
+            <div class="sched-tag">{{ s.tag }}</div>
+          </div>
+        </div>
+      </div>
+
+      <button class="run-btn" @click="runSim" :disabled="running">
+        <span v-if="running" class="spin">↻</span>
+        <span v-else>▶</span>
+        {{ running ? 'Simulating…' : 'Run benchmark' }}
+      </button>
+    </div>
+
+    <!-- CONTENT -->
+    <div class="content">
+      <!-- KPI row -->
+      <div class="kpi-row">
+        <div class="kpi" :class="{loaded:hasData}">
+          <div class="kpi-bar" style="background:#1a56db"></div>
+          <div class="kpi-label">Best throughput</div>
+          <div class="kpi-val" :class="{dim:!hasData}">{{ kpi.bestTp }}</div>
+          <div class="kpi-sub">{{ kpi.bestTpName }}</div>
+        </div>
+        <div class="kpi" :class="{loaded:hasData}">
+          <div class="kpi-bar" style="background:#059669"></div>
+          <div class="kpi-label">Best fairness</div>
+          <div class="kpi-val" :class="{dim:!hasData}" style="color:var(--green)">{{ kpi.bestFair }}</div>
+          <div class="kpi-sub">{{ kpi.bestFairName }}</div>
+        </div>
+        <div class="kpi" :class="{loaded:hasData}">
+          <div class="kpi-bar" style="background:#0891b2"></div>
+          <div class="kpi-label">ML vs PF Δ</div>
+          <div class="kpi-val" :class="{dim:!hasData}" style="color:var(--teal)">{{ kpi.mlDelta }}</div>
+          <div class="kpi-sub">throughput gap</div>
+        </div>
+        <div class="kpi" :class="{loaded:hasData}">
+          <div class="kpi-bar" style="background:#b45309"></div>
+          <div class="kpi-label">Sim latency</div>
+          <div class="kpi-val" :class="{dim:!hasData}" style="color:var(--amber)">{{ kpi.latency }}</div>
+          <div class="kpi-sub">end-to-end</div>
+        </div>
+      </div>
+
+      <!-- tabs -->
+      <div class="tabs">
+        <div v-for="t in tabs" :key="t.id"
+             class="tab" :class="{active:activeTab===t.id}"
+             @click="activeTab=t.id">{{ t.label }}</div>
+      </div>
+
+      <!-- panels -->
+      <div class="panels">
+
+        <!-- ── OVERVIEW ── -->
+        <div class="panel" :class="{active:activeTab==='overview'}">
+          <div v-if="!hasData" class="card">
+            <div class="empty">
+              <div class="empty-icon">⬡</div>
+              <div class="empty-text">Configure and run to see results</div>
+            </div>
+          </div>
+          <template v-else>
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">Scheduler comparison</div>
+                  <div class="card-sub">
+                    Held-out 40% evaluation (last {{ evalTtis.toLocaleString() }} of {{ nTtis.toLocaleString() }} TTIs)
+                    · {{ nUsers }} UEs · {{ totalPrbs }} PRBs/TTI
+                    <template v-if="isExperiment"> · {{ expData.n_seeds }} seeds (mean ± 95% CI)</template>
+                  </div>
+                </div>
+              </div>
+              <table class="cmp-table">
+                <thead>
+                  <tr>
+                    <th>Scheduler</th>
+                    <th>Total throughput</th>
+                    <th>Jain fairness</th>
+                    <th>Spec efficiency</th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in tableRows" :key="row.name">
+                    <td>
+                      <div style="display:flex;align-items:center;gap:8px">
+                        <div style="width:8px;height:8px;border-radius:2px;flex-shrink:0" :style="{background:row.color}"></div>
+                        {{ row.name }}
+                      </div>
+                    </td>
+                    <td>{{ row.tp }}</td>
+                    <td>{{ row.fair }}</td>
+                    <td>{{ row.eff }}</td>
+                    <td><span class="badge" :class="row.badge">{{ row.verdict }}</span></td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="insights">
+                <div class="insight highlight">Evaluated strictly on held-out 40% of trace (first 60% used for training)</div>
+                <div class="insight">Max-CQI maximises cell throughput, not user fairness</div>
+                <div class="insight">Jain index &gt; 0.95 = good fairness</div>
+                <div class="insight">{{ nUsers }} UEs · {{ evalTtis }} held-out TTIs</div>
+              </div>
+            </div>
+
+            <div class="grid2">
+              <div class="card">
+                <div class="card-head">
+                  <div><div class="card-title">Throughput by scheduler</div><div class="card-sub">Total bits/TTI (held-out 40%)</div></div>
+                </div>
+                <div class="chart-wrap"><canvas id="barChart" role="img" aria-label="Throughput comparison bar chart"></canvas></div>
+              </div>
+              <div class="card">
+                <div class="card-head">
+                  <div><div class="card-title">Fairness vs throughput</div><div class="card-sub">Jain index vs total TP</div></div>
+                </div>
+                <div class="chart-wrap"><canvas id="scatterChart" role="img" aria-label="Fairness vs throughput scatter"></canvas></div>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- ── THROUGHPUT ── -->
+        <div class="panel" :class="{active:activeTab==='throughput'}">
+          <div class="card">
+            <div class="card-head">
+              <div><div class="card-title">Cell throughput over time</div><div class="card-sub">Rolling average across all users per TTI</div></div>
+            </div>
+            <div v-if="!hasData" class="empty"><div class="empty-icon">📈</div><div class="empty-text">Run simulation first</div></div>
+            <template v-else>
+              <div class="legend">
+                <div v-for="s in visibleScheds" :key="s.key" class="leg">
+                  <div class="leg-box" :style="{background:s.color}"></div> {{ s.name }}
+                </div>
+              </div>
+              <div class="chart-wrap tall"><canvas id="lineChart" role="img" aria-label="Throughput over time line chart"></canvas></div>
+            </template>
+          </div>
+        </div>
+
+        <!-- ── PER USER ── -->
+        <div class="panel" :class="{active:activeTab==='users'}">
+          <div class="card">
+            <div class="card-head">
+              <div><div class="card-title">Per-user throughput allocation</div><div class="card-sub">Average bits/PRB/TTI allocated to each UE</div></div>
+            </div>
+            <div v-if="!hasData" class="empty"><div class="empty-icon">👤</div><div class="empty-text">Run simulation first</div></div>
+            <template v-else>
+              <div v-for="s in visibleScheds" :key="s.key" style="margin-bottom:20px">
+                <div style="font-size:12px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:8px">
+                  <div style="width:10px;height:10px;border-radius:2px" :style="{background:s.color}"></div>
+                  {{ s.name }}
+                </div>
+                <div class="user-bars">
+                  <div v-for="(val,i) in getPerUser(s.key)" :key="i" class="ubar-row">
+                    <div class="ubar-label">UE {{ i+1 }}</div>
+                    <div class="ubar-track">
+                      <div class="ubar-fill" :style="{width:barPct(val,s.key)+'%',background:s.color+'cc'}"></div>
+                    </div>
+                    <div class="ubar-val">{{ Math.round(val).toLocaleString() }}</div>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- ── ML MODEL ── -->
+        <div class="panel" :class="{active:activeTab==='ml'}">
+          <div class="card">
+            <div class="card-head">
+              <div><div class="card-title">ML Regression model — how it works</div><div class="card-sub">Ridge Regression trained on Proportional Fair outputs</div></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+              <div>
+                <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:12px">Training pipeline</div>
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  <div v-for="step in mlSteps" :key="step.n" style="display:flex;gap:12px;align-items:flex-start">
+                    <div style="width:22px;height:22px;border-radius:50%;background:var(--blue-light);color:var(--blue);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px">{{step.n}}</div>
+                    <div>
+                      <div style="font-size:12px;font-weight:600;color:var(--text)">{{step.title}}</div>
+                      <div style="font-size:11px;color:var(--text3);margin-top:2px;line-height:1.5">{{step.desc}}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:12px">Features used</div>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  <div v-for="f in mlFeatures" :key="f.name"
+                       style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--off);border-radius:var(--r);border:1px solid var(--border)">
+                    <div style="font-family:var(--mono);font-size:11px;color:var(--blue);min-width:80px">{{f.name}}</div>
+                    <div style="font-size:11px;color:var(--text3)">{{f.desc}}</div>
+                  </div>
+                </div>
+                <div style="margin-top:16px;padding:12px;background:var(--blue-light);border-radius:var(--r);border:1px solid #93b4f5">
+                  <div style="font-size:11px;font-weight:600;color:var(--blue);margin-bottom:4px">Interview talking point</div>
+                  <div style="font-size:11px;color:var(--navy3);line-height:1.6">"I trained a Ridge Regression model to predict per-user PRB allocation from channel quality and queue state, and benchmarked it against Round Robin, Max-CQI and Proportional Fair on throughput and Jain fairness. It approximates PF without needing per-user rate history at inference time."</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="hasData" class="card">
+            <div class="card-head">
+              <div><div class="card-title">PRB allocation heatmap — last TTI</div><div class="card-sub">Physical Resource Blocks assigned per user, per scheduler</div></div>
+            </div>
+            <div class="heatmap-wrap">
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <div v-for="s in visibleScheds" :key="s.key">
+                  <div style="font-size:11px;font-weight:600;color:var(--text3);margin-bottom:5px;text-transform:uppercase;letter-spacing:.06em">{{s.name}}</div>
+                  <div style="display:flex;gap:4px;align-items:center">
+                    <div v-for="(prbs,i) in getPrbs(s.key)" :key="i"
+                         style="display:flex;flex-direction:column;align-items:center;gap:3px">
+                      <div style="font-size:9px;color:var(--text4)">UE{{i+1}}</div>
+                      <div class="hm-cell" :style="{width:'44px',background:hmColor(prbs,s.color),color:prbs>30?'white':'var(--text2)'}">
+                        {{prbs}}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" :class="{show:toast.show}">{{ toast.msg }}</div>
+</div>
+
+<script>
+const { createApp, ref, reactive, computed, watch, nextTick } = Vue;
+
+const API = "https://YOUR-SCHEDULER-APP.onrender.com";
+
+const SCHED_DEFS = [
+  {key:'Round Robin',       name:'Round Robin',       color:'#6366f1', tag:'baseline'},
+  {key:'Max-CQI',           name:'Max-CQI',           color:'#f59e0b', tag:'greedy'},
+  {key:'Proportional Fair', name:'Proportional Fair', color:'#10b981', tag:'industry'},
+  {key:'ML Regression',     name:'ML Regression',     color:'#3b72f0', tag:'ml'},
+];
+
+// client-side simulation (fallback when backend offline)
+function cqiToBps(cqi){ const t=[22,34,54,87,126,169,213,276,347,393,478,562,651,737,800];return t[Math.min(Math.max(cqi-1,0),14)]; }
+
+const T_CRIT_95={1:12.7062,2:4.3027,3:3.1824,4:2.7764,5:2.5706,6:2.4469,7:2.3646,8:2.3060,9:2.2622,10:2.2281,11:2.2010,12:2.1788,13:2.1604,14:2.1448,15:2.1314,16:2.1199,17:2.1098,18:2.1009,19:2.0930,20:2.0860};
+function summarizeLocal(vals){
+  const n=vals.length, mean=vals.reduce((a,b)=>a+b,0)/n;
+  if(n<=1) return {mean,std:0,ci95:0,ci95_low:mean,ci95_high:mean,min:mean,max:mean,n};
+  const variance=vals.reduce((a,b)=>a+(b-mean)**2,0)/(n-1);
+  const std=Math.sqrt(variance);
+  const df=n-1;
+  const tCrit=T_CRIT_95[df]||(1.95996+2.37227/df+2.8225/(df*df));
+  const ci95=tCrit*std/Math.sqrt(n);
+  return {mean,std,ci95,ci95_low:mean-ci95,ci95_high:mean+ci95,min:Math.min(...vals),max:Math.max(...vals),n};
+}
+
+function simLocal(nUsers,nTtis,totalPrbs,seed){
+  // seeded-ish RNG
+  let rngState = seed;
+  const rng=()=>{ rngState=(rngState*1664525+1013904223)&0xffffffff; return (rngState>>>0)/0xffffffff; };
+
+  // generate CQI traces
+  const cqiTrace=[];
+  const curCqi=Array.from({length:nUsers},()=>Math.floor(rng()*10)+3);
+  for(let t=0;t<nTtis;t++){
+    const row=curCqi.map(c=>Math.min(15,Math.max(1,c+(rng()>.5?(rng()>.5?1:-1):0))));
+    curCqi.splice(0,nUsers,...row); cqiTrace.push([...row]);
+  }
+
+  const split=Math.floor(0.6*nTtis);
+  const evalTtis=nTtis-split;
+
+  function allocate(weights){
+    const total=weights.reduce((a,b)=>a+Math.max(b,0),0)||1;
+    const prbs=weights.map(w=>Math.max(w,0)/total*totalPrbs|0);
+    let rem=totalPrbs-prbs.reduce((a,b)=>a+b,0);
+    for(let i=0;rem>0;i=(i+1)%nUsers){prbs[i]++;rem--;}
+    return prbs;
+  }
+
+  const scheds={
+    'Round Robin': (_c,_h)=>allocate(Array(nUsers).fill(1)),
+    'Max-CQI':(_c)=>allocate(_c.map(c=>cqiToBps(c)**3)),
+    'Proportional Fair':(_c,hist)=>allocate(_c.map((c,i)=>cqiToBps(c)/Math.max(hist[i],1))),
+    'ML Regression':(_c,_h)=>{
+      // approximation: weighted combo of PF + CQI
+      const bps=_c.map(cqiToBps);
+      const hist=_h;
+      const w=bps.map((b,i)=>0.7*b/Math.max(hist[i],1)+0.3*b);
+      return allocate(w);
+    },
+  };
+
+  const results={};
+  for(const [name,sched] of Object.entries(scheds)){
+    const hist=Array(nUsers).fill(500);
+    const userTp=Array(nUsers).fill(0);
+    const tpTime=[];
+    let lastPrbs=Array(nUsers).fill(0);
+    for(let t=0;t<nTtis;t++){
+      const cqi=cqiTrace[t];
+      const bps=cqi.map(cqiToBps);
+      const prbs=sched(cqi,hist);
+      const tp=prbs.map((p,i)=>p*bps[i]);
+      tp.forEach((v,i)=>{
+        hist[i]=hist[i]*.99+v*.01;
+        if(t>=split) userTp[i]+=v;
+      });
+      if(t>=split) tpTime.push(tp.reduce((a,b)=>a+b,0)/nUsers);
+      if(t===nTtis-1) lastPrbs=prbs;
+    }
+    const avg=userTp.map(v=>v/evalTtis);
+    const sum=avg.reduce((a,b)=>a+b,0);
+    const s2=avg.reduce((a,b)=>a+b*b,0);
+    const fair=s2?sum*sum/(nUsers*s2):1;
+    results[name]={avg_user_tp:avg,total_tp:sum,fairness:fair,tp_over_time:tpTime,spectral_eff:sum/totalPrbs,prb_allocation:lastPrbs};
+  }
+  return {schedulers:results,n_users:nUsers,n_ttis:nTtis,train_ttis:split,eval_ttis:evalTtis,eval_start_tti:split,total_prbs:totalPrbs,latency_ms:0};
+}
+
+function expLocal(nUsers,nTtis,totalPrbs,nSeeds,baseSeed){
+  const seeds=Array.from({length:nSeeds},(_,i)=>baseSeed+i*10);
+  const runs=seeds.map(s=>simLocal(nUsers,nTtis,totalPrbs,s));
+  const summary={};
+  for(const name of Object.keys(runs[0].schedulers)){
+    summary[name]={
+      total_tp:summarizeLocal(runs.map(r=>r.schedulers[name].total_tp)),
+      fairness:summarizeLocal(runs.map(r=>r.schedulers[name].fairness)),
+      spectral_eff:summarizeLocal(runs.map(r=>r.schedulers[name].spectral_eff)),
+    };
+  }
+  const tpGaps=runs.map(r=>(r.schedulers['ML Regression'].total_tp-r.schedulers['Proportional Fair'].total_tp)/r.schedulers['Proportional Fair'].total_tp*100);
+  const fairGaps=runs.map(r=>r.schedulers['ML Regression'].fairness-r.schedulers['Proportional Fair'].fairness);
+  return {
+    n_users:nUsers,n_ttis:nTtis,train_ttis:runs[0].train_ttis,eval_ttis:runs[0].eval_ttis,
+    total_prbs:totalPrbs,n_seeds:nSeeds,seeds,ci_level:0.95,schedulers:summary,
+    ml_vs_pf:{tp_gap_pct:summarizeLocal(tpGaps),fairness_gap:summarizeLocal(fairGaps)},
+    sample_run:runs[0],
+  };
+}
+
+createApp({
+  setup(){
+    const nUsers=ref(6), nTtis=ref(1000), totalPrbs=ref(100), seed=ref(42), nSeeds=ref(10);
+    const running=ref(false), hasData=ref(false);
+    const activeTab=ref('overview');
+    const activeScheds=ref(['Round Robin','Max-CQI','Proportional Fair','ML Regression']);
+    const toast=reactive({show:false,msg:''});
+    const simData=ref(null);
+    const expData=ref(null);
+    const isExperiment=computed(()=>!!expData.value);
+    const evalTtis=computed(()=>simData.value?.eval_ttis ?? Math.ceil(nTtis.value*0.4));
+
+    const tabs=[
+      {id:'overview',label:'Overview'},
+      {id:'throughput',label:'Throughput'},
+      {id:'users',label:'Per User'},
+      {id:'ml',label:'ML Model'},
+    ];
+
+    const schedulerDefs=SCHED_DEFS;
+    const visibleScheds=computed(()=>SCHED_DEFS.filter(s=>activeScheds.value.includes(s.key)));
+
+    const dotClass=computed(()=>running.value?'run':hasData.value?'done':'idle');
+    const statusText=computed(()=>running.value?'Simulating…':hasData.value?`${nUsers.value} UEs · ${evalTtis.value}/${nTtis.value} TTIs${isExperiment.value?` · ${expData.value.n_seeds} seeds`:''}`:'Ready');
+
+    const kpi=computed(()=>{
+      if(!simData.value) return {bestTp:'—',bestTpName:'—',bestFair:'—',bestFairName:'—',mlDelta:'—',latency:'—'};
+      if(expData.value){
+        const S=expData.value.schedulers;
+        const byTp=Object.entries(S).sort((a,b)=>b[1].total_tp.mean-a[1].total_tp.mean);
+        const byFair=Object.entries(S).sort((a,b)=>b[1].fairness.mean-a[1].fairness.mean);
+        const gap=expData.value.ml_vs_pf.tp_gap_pct;
+        const sign=gap.mean>=0?'+':'';
+        return {
+          bestTp: `${Math.round(byTp[0][1].total_tp.mean).toLocaleString()} ± ${Math.round(byTp[0][1].total_tp.ci95).toLocaleString()}`,
+          bestTpName: byTp[0][0],
+          bestFair: `${byFair[0][1].fairness.mean.toFixed(4)} ± ${byFair[0][1].fairness.ci95.toFixed(4)}`,
+          bestFairName: byFair[0][0],
+          mlDelta: `${sign}${gap.mean.toFixed(2)}% ± ${gap.ci95.toFixed(2)}%`,
+          latency: (expData.value.latency_ms||0)+'ms',
+        };
+      }
+      const S=simData.value.schedulers;
+      const byTp=Object.entries(S).sort((a,b)=>b[1].total_tp-a[1].total_tp);
+      const byFair=Object.entries(S).sort((a,b)=>b[1].fairness-a[1].fairness);
+      const pf=S['Proportional Fair']?.total_tp||1;
+      const ml=S['ML Regression']?.total_tp||pf;
+      const delta=((ml-pf)/pf*100).toFixed(1);
+      return {
+        bestTp: Math.round(byTp[0]?.[1].total_tp||0).toLocaleString(),
+        bestTpName: byTp[0]?.[0]||'—',
+        bestFair: (byFair[0]?.[1].fairness||0).toFixed(4),
+        bestFairName: byFair[0]?.[0]||'—',
+        mlDelta: (delta>=0?'+':'')+delta+'%',
+        latency: (simData.value.latency_ms||0)+'ms',
+      };
+    });
+
+    const tableRows=computed(()=>{
+      if(!simData.value) return [];
+      return visibleScheds.value.map(s=>{
+        let badge,verdict;
+        if(s.key==='Proportional Fair'){badge='best';verdict='Balanced'}
+        else if(s.key==='ML Regression'){badge='good';verdict='Adaptive'}
+        else if(s.key==='Max-CQI'){badge='ok';verdict='High TP / Low Fair'}
+        else{badge='low';verdict='Baseline'}
+        if(expData.value){
+          const m=expData.value.schedulers[s.key];
+          if(!m) return null;
+          return {
+            name:s.name,color:s.color,
+            tp:`${Math.round(m.total_tp.mean).toLocaleString()} ± ${Math.round(m.total_tp.ci95).toLocaleString()}`,
+            fair:`${m.fairness.mean.toFixed(4)} ± ${m.fairness.ci95.toFixed(4)}`,
+            eff:`${m.spectral_eff.mean.toFixed(2)} ± ${m.spectral_eff.ci95.toFixed(2)}`,
+            badge,verdict,
+          };
+        }
+        const r=simData.value.schedulers[s.key];
+        if(!r) return null;
+        return {name:s.name,color:s.color,tp:Math.round(r.total_tp).toLocaleString(),
+                fair:r.fairness.toFixed(4),eff:r.spectral_eff.toFixed(2),badge,verdict};
+      }).filter(Boolean);
+    });
+
+    const mlSteps=[
+      {n:1,title:'Generate CQI + queue traces',desc:'Simulate per-user channel quality (1–15) and buffer queue over time using Markov model'},
+      {n:2,title:'Run PF scheduler (labels)',desc:'Proportional Fair produces ground-truth PRB allocations used as regression targets'},
+      {n:3,title:'Extract features per user/TTI',desc:'CQI, bits/PRB, queue length, normalised CQI, queue rank (5 features)'},
+      {n:4,title:'Train Ridge Regression',desc:'StandardScaler + Ridge(α=1.0) via scikit-learn Pipeline on 60% of trace'},
+      {n:5,title:'Inference at each TTI',desc:'Predict PRB weights from raw features, then distribute proportionally'},
+    ];
+    const mlFeatures=[
+      {name:'cqi',desc:'Channel Quality Indicator (1–15), higher = better signal'},
+      {name:'bits_prb',desc:'Bits per PRB derived from the 3GPP CQI efficiency table'},
+      {name:'queue_len',desc:'User buffer size in bytes — proxy for urgency'},
+      {name:'norm_cqi',desc:'CQI / mean CQI — relative channel advantage'},
+      {name:'queue_rank',desc:'Rank of queue length among all users (1 = largest)'},
+    ];
+
+    function toggleSched(key){
+      const i=activeScheds.value.indexOf(key);
+      if(i===-1) activeScheds.value.push(key);
+      else if(activeScheds.value.length>1) activeScheds.value.splice(i,1);
+    }
+
+    function showToast(msg){ Object.assign(toast,{msg,show:true});setTimeout(()=>toast.show=false,3000); }
+
+    function getPerUser(key){ return simData.value?.schedulers[key]?.avg_user_tp||[]; }
+    function getPrbs(key){ return simData.value?.schedulers[key]?.prb_allocation||[]; }
+    function barPct(val,key){
+      const allVals=visibleScheds.value.flatMap(s=>getPerUser(s.key));
+      const mx=Math.max(...allVals)||1;
+      return Math.min(val/mx*100,100);
+    }
+    function hmColor(prbs,base){
+      const max=totalPrbs.value;
+      const pct=Math.min(prbs/max,1);
+      const hex=base.replace('#','');
+      const r=parseInt(hex.slice(0,2),16),g=parseInt(hex.slice(2,4),16),b=parseInt(hex.slice(4,6),16);
+      const alpha=0.15+pct*0.85;
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+
+    let charts={};
+    function destroyAll(){ Object.values(charts).forEach(c=>{try{c.destroy()}catch(e){}}); charts={}; }
+
+    const GRID_COLOR='rgba(0,0,0,.06)';
+    const TICK_COLOR='#9ca3af';
+    const baseOpts={responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'#0a1628',borderColor:'#1e3a6e',borderWidth:1,titleColor:'#e5e7eb',bodyColor:'#9ca3af'}},
+      scales:{x:{grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{family:"'IBM Plex Mono'",size:10}}},
+              y:{grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{family:"'IBM Plex Mono'",size:10}}}}
+    };
+
+    async function drawCharts(){
+      await nextTick();
+      destroyAll();
+      const S=simData.value.schedulers;
+      const E=expData.value?.schedulers;
+      const vis=visibleScheds.value;
+      const getTp=k=>E?E[k]?.total_tp.mean||0:(S[k]?.total_tp||0);
+      const getFair=k=>E?E[k]?.fairness.mean||0:(S[k]?.fairness||0);
+
+      // bar chart
+      const bc=document.getElementById('barChart');
+      if(bc) charts.bar=new Chart(bc,{type:'bar',
+        data:{labels:vis.map(s=>s.name),datasets:[{label:'Total TP',
+          data:vis.map(s=>Math.round(getTp(s.key))),
+          backgroundColor:vis.map(s=>s.color+'cc'),borderColor:vis.map(s=>s.color),borderWidth:1.5,borderRadius:4}]},
+        options:{...baseOpts,plugins:{...baseOpts.plugins},
+          scales:{x:{grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{size:10}}},
+                  y:{grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{family:"'IBM Plex Mono'",size:10}},
+                     title:{display:true,text:'bits/TTI',color:TICK_COLOR,font:{size:10}}}}}
+      });
+
+      // scatter
+      const sc=document.getElementById('scatterChart');
+      if(sc) charts.scatter=new Chart(sc,{type:'scatter',
+        data:{datasets:vis.map(s=>({label:s.name,
+          data:[{x:+(getFair(s.key)).toFixed(4),y:Math.round(getTp(s.key))}],
+          pointRadius:10,pointBackgroundColor:s.color+'bb',borderColor:s.color,borderWidth:2,
+          pointHoverRadius:13}))},
+        options:{...baseOpts,plugins:{...baseOpts.plugins,tooltip:{...baseOpts.plugins.tooltip,
+          callbacks:{label:d=>`${d.dataset.label}: TP=${d.parsed.y.toLocaleString()} Fair=${d.parsed.x}`}}},
+          scales:{x:{...baseOpts.scales.x,min:0.6,max:1.05,title:{display:true,text:'Jain Fairness',color:TICK_COLOR,font:{size:10}}},
+                  y:{...baseOpts.scales.y,title:{display:true,text:'Total throughput (bits/TTI)',color:TICK_COLOR,font:{size:10}}}}}
+      });
+
+      // line chart
+      const lc=document.getElementById('lineChart');
+      if(lc){
+        const allTime=vis.map(s=>S[s.key]?.tp_over_time||[]);
+        const len=allTime[0]?.length||0;
+        const startTti=simData.value.eval_start_tti ?? Math.floor(nTtis.value*0.6);
+        const stride=Math.max(1,Math.floor(len/200));
+        const labels=[];
+        const smoothed=allTime.map(arr=>{
+          const out=[];
+          for(let i=0;i<len;i+=stride){
+            const slice=arr.slice(i,i+stride);
+            out.push(Math.round(slice.reduce((a,b)=>a+b,0)/slice.length));
+          }
+          return out;
+        });
+        const pts=smoothed[0]?.length||0;
+        for(let i=0;i<pts;i++) labels.push(startTti+Math.round(i*stride));
+        charts.line=new Chart(lc,{type:'line',
+          data:{labels,datasets:vis.map((s,i)=>({label:s.name,data:smoothed[i],
+            borderColor:s.color,borderWidth:2,pointRadius:0,fill:false,tension:.3}))},
+          options:{...baseOpts,scales:{
+            x:{...baseOpts.scales.x,title:{display:true,text:'Held-out TTI',color:TICK_COLOR,font:{size:10}}},
+            y:{...baseOpts.scales.y,title:{display:true,text:'Mean UE throughput',color:TICK_COLOR,font:{size:10}}}}}
+        });
+      }
+    }
+
+    async function runSim(){
+      running.value=true;
+      const t0=performance.now();
+      const multi=nSeeds.value>1;
+      try{
+        if(multi){
+          const res=await fetch(API+'/experiment',{
+            method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({n_users:nUsers.value,n_ttis:nTtis.value,total_prbs:totalPrbs.value,n_seeds:nSeeds.value,base_seed:seed.value,include_sample:true})
+          });
+          if(!res.ok) throw new Error('backend '+res.status);
+          const data=await res.json();
+          data.latency_ms=Math.round(performance.now()-t0);
+          expData.value=data;
+          simData.value=data.sample_run;
+        }else{
+          const res=await fetch(API+'/simulate',{
+            method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({n_users:nUsers.value,n_ttis:nTtis.value,total_prbs:totalPrbs.value,seed:seed.value})
+          });
+          if(!res.ok) throw new Error('backend '+res.status);
+          expData.value=null;
+          simData.value=await res.json();
+          simData.value.latency_ms=Math.round(performance.now()-t0);
+        }
+      }catch(e){
+        showToast('Backend offline — browser demo mode (ML is approximated, not trained)');
+        if(multi){
+          const data=expLocal(nUsers.value,nTtis.value,totalPrbs.value,nSeeds.value,seed.value);
+          data.latency_ms=Math.round(performance.now()-t0);
+          expData.value=data;
+          simData.value=data.sample_run;
+        }else{
+          expData.value=null;
+          simData.value=simLocal(nUsers.value,nTtis.value,totalPrbs.value,seed.value);
+          simData.value.latency_ms=Math.round(performance.now()-t0);
+        }
+      }
+      hasData.value=true;
+      running.value=false;
+      await drawCharts();
+      const ms=expData.value?expData.value.latency_ms:simData.value.latency_ms;
+      showToast(`Evaluation complete · ${nUsers.value} UEs · ${nSeeds.value} seed${nSeeds.value>1?'s':''} · ${ms}ms`);
+    }
+
+    watch(activeTab, async()=>{ if(hasData.value) await drawCharts(); });
+    watch(activeScheds, async()=>{ if(hasData.value) await drawCharts(); },{deep:true});
+
+    return {nUsers,nTtis,totalPrbs,seed,nSeeds,running,hasData,activeTab,activeScheds,
+            tabs,schedulerDefs,visibleScheds,dotClass,statusText,kpi,tableRows,
+            mlSteps,mlFeatures,toast,simData,expData,isExperiment,evalTtis,
+            toggleSched,getPerUser,getPrbs,barPct,hmColor,runSim};
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
